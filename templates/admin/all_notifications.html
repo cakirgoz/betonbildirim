@@ -1,0 +1,245 @@
+{% extends "base.html" %}
+
+{% block title %}Tüm Bildirimler - Admin Paneli{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <div class="d-flex justify-content-between align-items-center mb-4">
+            <div>
+                <h2><i class="bi bi-list-check"></i> Tüm Bildirimler</h2>
+                <p class="text-muted">Toplam {{ notifications|length }} bildirim</p>
+            </div>
+            <div>
+                <a href="{{ url_for('admin_dashboard') }}" class="btn btn-outline-primary">
+                    <i class="bi bi-speedometer2"></i> Panel
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Filtreleme -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow admin-filter-card">
+            <div class="card-header bg-primary text-white">
+                <h5 class="mb-0">
+                    <a class="text-white text-decoration-none" data-bs-toggle="collapse" href="#filterCollapse" role="button">
+                        <i class="bi bi-funnel"></i> Filtreleme
+                        <i class="bi bi-chevron-down float-end"></i>
+                    </a>
+                </h5>
+            </div>
+            <div class="collapse {% if filters.user_id or filters.yibf_no or filters.lab_id or filters.plant_id or filters.date_filter or filters.entry_type %}show{% endif %}" id="filterCollapse">
+                <div class="card-body">
+                    <form method="GET" action="{{ url_for('admin_notifications') }}">
+                        <div class="row">
+                            <div class="col-md-2 mb-3">
+                                <label class="form-label">Tip</label>
+                                <select name="entry_type" class="form-select">
+                                    <option value="">Tümü</option>
+                                    <option value="ydk" {% if filters.entry_type == 'ydk' %}selected{% endif %}>Yapı Denetim</option>
+                                    <option value="lab" {% if filters.entry_type == 'lab' %}selected{% endif %}>Laboratuvar</option>
+                                </select>
+                            </div>
+
+                            <div class="col-md-3 mb-3">
+                                <label class="form-label">Kuruluş</label>
+                                <select name="user_id" class="form-select">
+                                    <option value="">Tümü</option>
+                                    {% for user in users %}
+                                    <option value="{{ user.id }}" {% if filters.user_id == user.id %}selected{% endif %}>
+                                        {{ user.company_name }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="col-md-2 mb-3">
+                                <label class="form-label">YİBF/İKN</label>
+                                <input type="text" name="yibf_no" class="form-control" 
+                                       value="{{ filters.yibf_no or '' }}" placeholder="Ara...">
+                            </div>
+
+                            <div class="col-md-2 mb-3">
+                                <label class="form-label">Laboratuvar</label>
+                                <select name="lab_id" class="form-select">
+                                    <option value="">Tümü</option>
+                                    {% for lab in labs %}
+                                    <option value="{{ lab.id }}" {% if filters.lab_id == lab.id %}selected{% endif %}>
+                                        {{ lab.ad }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="col-md-2 mb-3">
+                                <label class="form-label">Beton Santrali</label>
+                                <select name="plant_id" class="form-select">
+                                    <option value="">Tümü</option>
+                                    {% for plant in plants %}
+                                    <option value="{{ plant.id }}" {% if filters.plant_id == plant.id %}selected{% endif %}>
+                                        {{ plant.ad }}
+                                    </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+
+                            <div class="col-md-1 mb-3">
+                                <label class="form-label">Tarih</label>
+                                <select name="date_filter" class="form-select">
+                                    <option value="" {% if not filters.date_filter %}selected{% endif %}>Tümü</option>
+                                    <option value="today" {% if filters.date_filter == 'today' %}selected{% endif %}>Bugün</option>
+                                    <option value="tomorrow" {% if filters.date_filter == 'tomorrow' %}selected{% endif %}>Yarın</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-search"></i> Filtrele
+                            </button>
+                            <a href="{{ url_for('admin_notifications') }}" class="btn btn-secondary">
+                                <i class="bi bi-x-circle"></i> Temizle
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Bildirimler Tablosu -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-body">
+                {% if notifications %}
+                    <div class="table-responsive">
+                        <table class="table table-hover table-striped" id="notificationsTable">
+                            <thead>
+                                <tr>
+                                    <th>Tip</th>
+                                    <th>Tarih</th>
+                                    <th>Saat</th>
+                                    <th>YİBF/İKN</th>
+                                    <th>Kuruluş</th>
+                                    <th>Beton Miktarı</th>
+                                    <th>Kat/Bölge</th>
+                                    <th>Beton Santrali</th>
+                                    <th>Laboratuvar</th>
+                                    <th>Kayıt Zamanı</th>
+                                    <th>Açıklama</th>
+                                    <th class="text-end">İşlemler</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for notification in notifications %}
+                                <tr>
+                                    <td>
+                                        {% if notification.entry_type == 'lab' %}
+                                            <span class="badge bg-success">Lab</span>
+                                        {% else %}
+                                            <span class="badge bg-primary">YDK</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ notification.dokum_tarihi.strftime('%d.%m.%Y') }}</td>
+                                    <td>
+                                        <span class="badge bg-info">
+                                            <i class="bi bi-clock"></i> {{ notification.dokum_zamani }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <strong>
+                                            {% if notification.ikn %}
+                                                {{ notification.ikn }}
+                                            {% elif notification.yibf_no %}
+                                                {{ notification.yibf_no }}
+                                            {% else %}
+                                                <span class="text-muted">-</span>
+                                            {% endif %}
+                                        </strong>
+                                    </td>
+                                    <td>{{ notification.user.company_name }}</td>
+                                    <td>{{ notification.beton_miktari }}</td>
+                                    <td>{{ notification.kat_bolge }}</td>
+                                    <td>{{ notification.beton_santrali.ad }}</td>
+                                    <td>
+                                        {% if notification.laboratuvar %}
+                                            {{ notification.laboratuvar.ad }}
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <small class="text-muted">
+                                            {{ notification.created_at.strftime('%d.%m.%Y %H:%M') }}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        {% if notification.aciklama %}
+                                            {{ notification.aciklama[:30] }}{% if notification.aciklama|length > 30 %}...{% endif %}
+                                        {% else %}
+                                            <span class="text-muted">-</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-end">
+                                        {% if notification.entry_type == 'lab' %}
+                                            <a href="{{ url_for('lab_edit_notification', id=notification.id) }}" 
+                                               class="btn btn-sm btn-warning" title="Düzenle">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                        {% else %}
+                                            <a href="{{ url_for('edit_notification', id=notification.id) }}" 
+                                               class="btn btn-sm btn-warning" title="Düzenle">
+                                                <i class="bi bi-pencil"></i>
+                                            </a>
+                                        {% endif %}
+                                        <form method="POST" action="{{ url_for('delete_notification', id=notification.id) }}" 
+                                              style="display: inline;" 
+                                              onsubmit="return confirm('Bu bildirimi silmek istediğinizden emin misiniz?');">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"/>
+                                            <button type="submit" class="btn btn-sm btn-danger" title="Sil">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </form>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="bi bi-inbox display-1 text-muted"></i>
+                        <p class="mt-3 text-muted">Kriterlere uygun bildirim bulunamadı.</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if notifications %}
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.4/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.0.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.4/js/dataTables.bootstrap5.min.js"></script>
+<script>
+    $(document).ready(function() {
+        $('#notificationsTable').DataTable({
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.13.4/i18n/tr.json'
+            },
+            order: [[1, 'desc'], [2, 'desc']],
+            pageLength: 25
+        });
+    });
+</script>
+{% endif %}
+{% endblock %}
+
