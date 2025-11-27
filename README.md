@@ -1,4 +1,4 @@
-# Beton Bildirim Sistemi
+# Beton Bildirim Sistemi v2
 
 Yapı denetim kuruluşlarının günlük beton dökümlerine ilişkin bildirimde bulunacağı web tabanlı yönetim sistemi.
 
