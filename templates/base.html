@@ -52,6 +52,10 @@
                                 <li><a class="dropdown-item" href="{{ url_for('admin_plants') }}">
                                     <i class="bi bi-factory"></i> Beton Santralleri
                                 </a></li>
+                                <li><hr class="dropdown-divider"></li>
+                                <li><a class="dropdown-item" href="{{ url_for('admin_email_settings') }}">
+                                    <i class="bi bi-envelope-at"></i> E-posta Ayarları
+                                </a></li>
                             </ul>
                         </li>
                     {% elif current_user.is_lab() %}

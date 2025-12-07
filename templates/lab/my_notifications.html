@@ -45,20 +45,20 @@
                             <tbody>
                                 {% for notification in notifications %}
                                 <tr>
-                                    <td>{{ notification.dokum_tarihi.strftime('%d.%m.%Y') }}</td>
-                                    <td>
+                                    <td data-order="{{ notification.dokum_tarihi.strftime('%Y-%m-%d') }}">{{ notification.dokum_tarihi.strftime('%d.%m.%Y') }}</td>
+                                    <td data-order="{{ notification.dokum_zamani }}">
                                         <span class="badge bg-info">
                                             <i class="bi bi-clock"></i> {{ notification.dokum_zamani }}
                                         </span>
                                     </td>
-                                    <td><strong>{{ notification.ikn or 'N/A' }}</strong></td>
+                                    <td><strong>{{ notification.ikn or '-' }}</strong></td>
                                     <td>{{ notification.beton_miktari }}</td>
                                     <td>{{ notification.kat_bolge }}</td>
                                     <td>{{ notification.beton_santrali.ad }}</td>
-                                    <td>
-                                        <span class="badge bg-secondary">
-                                            {{ notification.created_at.strftime('%d.%m.%Y %H:%M') if notification.created_at else 'N/A' }}
-                                        </span>
+                                    <td data-order="{{ notification.created_at.strftime('%Y-%m-%d %H:%M:%S') if notification.created_at else '' }}">
+                                        <small class="text-muted">
+                                            {{ notification.created_at.strftime('%d.%m.%Y %H:%M') if notification.created_at else '-' }}
+                                        </small>
                                     </td>
                                     <td>
                                         {% if notification.aciklama %}
@@ -113,8 +113,12 @@
             language: {
                 url: '//cdn.datatables.net/plug-ins/1.13.4/i18n/tr.json'
             },
-            order: [[0, 'desc'], [1, 'desc']],
-            pageLength: 25
+            order: [[6, 'desc']],  // Kayıt Zamanı sütununa göre sırala (en yeni önce)
+            pageLength: 25,
+            columnDefs: [
+                { type: 'date', targets: [0, 6] },  // Tarih sütunları için date tipi
+                { orderable: false, targets: [8] }  // İşlemler sütunu sıralanamaz
+            ]
         });
     });
 </script>

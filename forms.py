@@ -1,6 +1,6 @@
 from flask_wtf import FlaskForm
 from wtforms import StringField, PasswordField, SelectField, TextAreaField, DateField, TimeField
-from wtforms.validators import DataRequired, Length, ValidationError, EqualTo
+from wtforms.validators import DataRequired, Length, ValidationError, EqualTo, Email
 from datetime import date, datetime
 import re
 
@@ -105,5 +105,13 @@ class ResetPasswordForm(FlaskForm):
     confirm_password = PasswordField('Yeni Şifre (Tekrar)', validators=[
         DataRequired(message='Şifre tekrarı gereklidir'),
         EqualTo('new_password', message='Şifreler eşleşmiyor')
+    ])
+
+
+class EmailRecipientForm(FlaskForm):
+    """E-posta alıcısı ekleme formu"""
+    email = StringField('E-posta Adresi', validators=[
+        DataRequired(message='E-posta adresi gereklidir'),
+        Email(message='Geçerli bir e-posta adresi giriniz')
     ])
 

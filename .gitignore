@@ -32,6 +32,9 @@ instance/
 .env.local
 .env.*.local
 
+# Mail settings (contains sensitive credentials)
+mail_settings.py
+
 # IDE
 .vscode/
 .idea/

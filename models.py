@@ -104,3 +104,80 @@ class BetonSantrali(db.Model):
     def __repr__(self):
         return f'<BetonSantrali {self.ad}>'
 
+
+# Association tables for EmailNotificationConfig filters
+email_config_santral = db.Table('email_config_santral',
+    db.Column('config_id', db.Integer, db.ForeignKey('email_notification_configs.id'), primary_key=True),
+    db.Column('santral_id', db.Integer, db.ForeignKey('beton_santralleri.id'), primary_key=True)
+)
+
+email_config_yapi_denetim = db.Table('email_config_yapi_denetim',
+    db.Column('config_id', db.Integer, db.ForeignKey('email_notification_configs.id'), primary_key=True),
+    db.Column('user_id', db.Integer, db.ForeignKey('users.id'), primary_key=True)
+)
+
+email_config_laboratuvar = db.Table('email_config_laboratuvar',
+    db.Column('config_id', db.Integer, db.ForeignKey('email_notification_configs.id'), primary_key=True),
+    db.Column('laboratuvar_id', db.Integer, db.ForeignKey('laboratuvarlar.id'), primary_key=True)
+)
+
+
+class EmailNotificationConfig(db.Model):
+    """Günlük e-posta bildirim ayarları"""
+    __tablename__ = 'email_notification_configs'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    notification_date = db.Column(db.Date, nullable=False, unique=True, index=True)
+    is_active = db.Column(db.Boolean, default=False, nullable=False)
+    created_at = db.Column(db.DateTime, default=get_turkey_time, nullable=False)
+    
+    # Filtreleme ilişkileri (many-to-many)
+    filtered_santraller = db.relationship('BetonSantrali', secondary=email_config_santral, lazy='dynamic', backref='email_configs')
+    filtered_yapi_denetimler = db.relationship('User', secondary=email_config_yapi_denetim, lazy='dynamic', backref='email_configs')
+    filtered_laboratuvarlar = db.relationship('Laboratuvar', secondary=email_config_laboratuvar, lazy='dynamic', backref='email_configs')
+    
+    def has_filters(self):
+        """Filtreleme ayarlanmış mı kontrol et"""
+        return (self.filtered_santraller.count() > 0 or 
+                self.filtered_yapi_denetimler.count() > 0 or 
+                self.filtered_laboratuvarlar.count() > 0)
+    
+    def matches_notification(self, notification):
+        """Bildirim filtrelerle eşleşiyor mu kontrol et"""
+        # Eğer filtre yoksa, tüm bildirimler gönderilir
+        if not self.has_filters():
+            return True
+        
+        # Beton Santrali kontrolü
+        if self.filtered_santraller.count() > 0:
+            if not notification.beton_santrali_id or notification.beton_santrali_id not in [s.id for s in self.filtered_santraller.all()]:
+                return False
+        
+        # Yapı Denetim kontrolü (sadece YDK kayıtları için)
+        if notification.entry_type == 'ydk' and self.filtered_yapi_denetimler.count() > 0:
+            if not notification.user_id or notification.user_id not in [u.id for u in self.filtered_yapi_denetimler.all()]:
+                return False
+        
+        # Laboratuvar kontrolü
+        if self.filtered_laboratuvarlar.count() > 0:
+            if not notification.laboratuvar_id or notification.laboratuvar_id not in [l.id for l in self.filtered_laboratuvarlar.all()]:
+                return False
+        
+        return True
+    
+    def __repr__(self):
+        return f'<EmailNotificationConfig {self.notification_date} - Active: {self.is_active}>'
+
+
+class EmailRecipient(db.Model):
+    """E-posta alıcıları"""
+    __tablename__ = 'email_recipients'
+    
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(255), nullable=False, unique=True)
+    is_active = db.Column(db.Boolean, default=True, nullable=False)
+    created_at = db.Column(db.DateTime, default=get_turkey_time, nullable=False)
+    
+    def __repr__(self):
+        return f'<EmailRecipient {self.email}>'
+

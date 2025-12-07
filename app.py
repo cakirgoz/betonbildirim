@@ -2,10 +2,10 @@ from flask import Flask, render_template, redirect, url_for, flash, request
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from flask_wtf.csrf import generate_csrf
 from config import Config
-from models import db, User, Notification, Laboratuvar, BetonSantrali, get_turkey_time, TURKEY_TZ
+from models import db, User, Notification, Laboratuvar, BetonSantrali, EmailNotificationConfig, EmailRecipient, get_turkey_time, TURKEY_TZ
 from forms import (LoginForm, ChangePasswordForm, FirstLoginPasswordForm, 
                    YdkNotificationForm, LabNotificationForm, UserForm, LaboratuvarForm, 
-                   BetonSantraliForm, ResetPasswordForm)
+                   BetonSantraliForm, ResetPasswordForm, EmailRecipientForm)
 from decorators import admin_required, password_change_required, lab_required
 from datetime import date, datetime, timedelta
 from sqlalchemy import or_
@@ -189,6 +189,14 @@ def add_notification():
         )
         db.session.add(notification)
         db.session.commit()
+        
+        # E-posta bildirimi gönder
+        try:
+            from email_service import send_notification_email
+            send_notification_email(notification, 'created', app)
+        except Exception as e:
+            app.logger.error(f'E-posta gönderme hatası: {e}')
+        
         flash('Bildirim başarıyla eklendi.', 'success')
         return redirect(url_for('dashboard'))
     
@@ -235,6 +243,14 @@ def edit_notification(id):
         notification.entry_type = 'ydk'
         notification.updated_at = get_turkey_time()
         db.session.commit()
+        
+        # E-posta bildirimi gönder
+        try:
+            from email_service import send_notification_email
+            send_notification_email(notification, 'updated', app)
+        except Exception as e:
+            app.logger.error(f'E-posta gönderme hatası: {e}')
+        
         flash('Bildirim başarıyla güncellendi.', 'success')
         return redirect(url_for('dashboard'))
     
@@ -323,6 +339,14 @@ def lab_add_notification():
         )
         db.session.add(notification)
         db.session.commit()
+        
+        # E-posta bildirimi gönder
+        try:
+            from email_service import send_notification_email
+            send_notification_email(notification, 'created', app)
+        except Exception as e:
+            app.logger.error(f'E-posta gönderme hatası: {e}')
+        
         flash('Bildirim başarıyla eklendi.', 'success')
         return redirect(url_for('lab_dashboard'))
     
@@ -365,6 +389,14 @@ def lab_edit_notification(id):
         notification.entry_type = 'lab'
         notification.updated_at = get_turkey_time()
         db.session.commit()
+        
+        # E-posta bildirimi gönder
+        try:
+            from email_service import send_notification_email
+            send_notification_email(notification, 'updated', app)
+        except Exception as e:
+            app.logger.error(f'E-posta gönderme hatası: {e}')
+        
         flash('Bildirim başarıyla güncellendi.', 'success')
         return redirect(url_for('lab_dashboard'))
     
@@ -792,6 +824,210 @@ def admin_notifications():
                              'date_filter': date_filter,
                              'entry_type': entry_type
                          })
+
+
+# ==================== E-POSTA BİLDİRİM AYARLARI (ADMIN) ====================
+
+@app.route('/admin/email-settings')
+@login_required
+@admin_required
+@password_change_required
+def admin_email_settings():
+    """E-posta bildirim ayarları sayfası"""
+    today = get_turkey_date()
+    
+    # Bugün için ayar var mı?
+    config = EmailNotificationConfig.query.filter_by(notification_date=today).first()
+    is_active_today = config.is_active if config else False
+    
+    # Filtreleme verileri
+    selected_santraller = []
+    selected_yapi_denetimler = []
+    selected_laboratuvarlar = []
+    
+    if config:
+        selected_santraller = [s.id for s in config.filtered_santraller.all()]
+        selected_yapi_denetimler = [u.id for u in config.filtered_yapi_denetimler.all()]
+        selected_laboratuvarlar = [l.id for l in config.filtered_laboratuvarlar.all()]
+    
+    # Dropdown verileri
+    all_santraller = BetonSantrali.query.filter_by(is_active=True).order_by(BetonSantrali.ad).all()
+    all_yapi_denetimler = User.query.filter_by(role='user', is_active=True).order_by(User.company_name).all()
+    all_laboratuvarlar = Laboratuvar.query.filter_by(is_active=True).order_by(Laboratuvar.ad).all()
+    
+    # Alıcı listesi
+    recipients = EmailRecipient.query.order_by(EmailRecipient.created_at.desc()).all()
+    
+    # Form
+    form = EmailRecipientForm()
+    
+    return render_template('admin/email_settings.html',
+                         today=today,
+                         is_active_today=is_active_today,
+                         recipients=recipients,
+                         form=form,
+                         config=config,
+                         all_santraller=all_santraller,
+                         all_yapi_denetimler=all_yapi_denetimler,
+                         all_laboratuvarlar=all_laboratuvarlar,
+                         selected_santraller=selected_santraller,
+                         selected_yapi_denetimler=selected_yapi_denetimler,
+                         selected_laboratuvarlar=selected_laboratuvarlar)
+
+
+@app.route('/admin/email-toggle', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_toggle_email_notification():
+    """Bugün için e-posta bildirimini aktif/pasif yap"""
+    today = get_turkey_date()
+    
+    config = EmailNotificationConfig.query.filter_by(notification_date=today).first()
+    
+    if config:
+        # Mevcut kaydı güncelle
+        config.is_active = not config.is_active
+    else:
+        # Yeni kayıt oluştur (aktif olarak)
+        config = EmailNotificationConfig(
+            notification_date=today,
+            is_active=True
+        )
+        db.session.add(config)
+    
+    db.session.commit()
+    
+    status = 'aktif' if config.is_active else 'pasif'
+    flash(f'Bugün için e-posta bildirimi {status} hale getirildi.', 'success')
+    return redirect(url_for('admin_email_settings'))
+
+
+@app.route('/admin/email-recipient/add', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_add_email_recipient():
+    """Yeni e-posta alıcısı ekle"""
+    form = EmailRecipientForm()
+    
+    if form.validate_on_submit():
+        # E-posta zaten var mı kontrol et
+        existing = EmailRecipient.query.filter_by(email=form.email.data.lower()).first()
+        if existing:
+            flash('Bu e-posta adresi zaten ekli.', 'warning')
+            return redirect(url_for('admin_email_settings'))
+        
+        recipient = EmailRecipient(
+            email=form.email.data.lower(),
+            is_active=True
+        )
+        db.session.add(recipient)
+        db.session.commit()
+        flash(f'E-posta adresi başarıyla eklendi: {recipient.email}', 'success')
+    else:
+        for field, errors in form.errors.items():
+            for error in errors:
+                flash(f'{error}', 'danger')
+    
+    return redirect(url_for('admin_email_settings'))
+
+
+@app.route('/admin/email-recipient/toggle/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_toggle_email_recipient(id):
+    """E-posta alıcısını aktif/pasif yap"""
+    recipient = EmailRecipient.query.get_or_404(id)
+    recipient.is_active = not recipient.is_active
+    db.session.commit()
+    
+    status = 'aktif' if recipient.is_active else 'pasif'
+    flash(f'E-posta adresi {status} hale getirildi: {recipient.email}', 'success')
+    return redirect(url_for('admin_email_settings'))
+
+
+@app.route('/admin/email-recipient/delete/<int:id>', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_delete_email_recipient(id):
+    """E-posta alıcısını sil"""
+    recipient = EmailRecipient.query.get_or_404(id)
+    email = recipient.email
+    db.session.delete(recipient)
+    db.session.commit()
+    flash(f'E-posta adresi silindi: {email}', 'success')
+    return redirect(url_for('admin_email_settings'))
+
+
+@app.route('/admin/email-test', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_test_email():
+    """Test e-postası gönder"""
+    from email_service import send_test_email
+    
+    success, message = send_test_email(app)
+    
+    if success:
+        flash(message, 'success')
+    else:
+        flash(f'Test e-postası gönderilemedi: {message}', 'danger')
+    
+    return redirect(url_for('admin_email_settings'))
+
+
+@app.route('/admin/email-filters/save', methods=['POST'])
+@login_required
+@admin_required
+@password_change_required
+def admin_save_email_filters():
+    """E-posta bildirimi filtrelerini kaydet"""
+    today = get_turkey_date()
+    
+    # Bugün için config var mı kontrol et, yoksa oluştur
+    config = EmailNotificationConfig.query.filter_by(notification_date=today).first()
+    if not config:
+        config = EmailNotificationConfig(
+            notification_date=today,
+            is_active=False
+        )
+        db.session.add(config)
+        db.session.flush()
+    
+    # Filtreleri temizle
+    config.filtered_santraller = []
+    config.filtered_yapi_denetimler = []
+    config.filtered_laboratuvarlar = []
+    
+    # Yeni filtreleri ekle
+    santral_ids = request.form.getlist('santral_ids[]')
+    if santral_ids:
+        santraller = BetonSantrali.query.filter(BetonSantrali.id.in_([int(id) for id in santral_ids])).all()
+        config.filtered_santraller = santraller
+    
+    yapi_denetim_ids = request.form.getlist('yapi_denetim_ids[]')
+    if yapi_denetim_ids:
+        yapi_denetimler = User.query.filter(User.id.in_([int(id) for id in yapi_denetim_ids])).all()
+        config.filtered_yapi_denetimler = yapi_denetimler
+    
+    laboratuvar_ids = request.form.getlist('laboratuvar_ids[]')
+    if laboratuvar_ids:
+        laboratuvarlar = Laboratuvar.query.filter(Laboratuvar.id.in_([int(id) for id in laboratuvar_ids])).all()
+        config.filtered_laboratuvarlar = laboratuvarlar
+    
+    db.session.commit()
+    
+    filter_count = len(santral_ids) + len(yapi_denetim_ids) + len(laboratuvar_ids)
+    if filter_count > 0:
+        flash(f'Filtreleme ayarları kaydedildi ({filter_count} filtre seçildi).', 'success')
+    else:
+        flash('Filtreleme temizlendi. Tüm bildirimler gönderilecek.', 'info')
+    
+    return redirect(url_for('admin_email_settings'))
 
 
 # ==================== HATA YÖNETİMİ ====================
